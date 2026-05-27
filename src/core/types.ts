@@ -25,6 +25,7 @@ export class ClaudeError extends Error {
   constructor(public exitCode: number, public stderr: string) {
     super(`Claude CLI failed with exit code ${exitCode}`)
     this.name = 'ClaudeError'
+    Object.setPrototypeOf(this, ClaudeError.prototype)
   }
 
   isRetryable(): boolean {
@@ -44,6 +45,7 @@ export class CodeError extends Error {
   constructor(public lintErrors: LintError[]) {
     super(`Generated code has ${lintErrors.length} lint errors`)
     this.name = 'CodeError'
+    Object.setPrototypeOf(this, CodeError.prototype)
   }
 
   formatErrors(): string {
@@ -60,5 +62,6 @@ export class EnvError extends Error {
   ) {
     super(`Environment error: ${code} - ${details}`)
     this.name = 'EnvError'
+    Object.setPrototypeOf(this, EnvError.prototype)
   }
 }
