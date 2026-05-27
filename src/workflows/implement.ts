@@ -9,6 +9,12 @@ import { handleError } from '../core/error-handler'
 import { RecoveryContext, CodeError } from '../core/types'
 
 export async function implementFeature(task: string) {
+  // 输入验证
+  if (!task || task.trim().length === 0) {
+    logger.error('需求描述不能为空')
+    throw new Error('Task description is required')
+  }
+
   logger.start('开始实现需求')
 
   const context: RecoveryContext = {
