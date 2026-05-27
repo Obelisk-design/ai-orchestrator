@@ -2,8 +2,6 @@
 
 import { logger } from './logger'
 import { ClaudeError, CodeError, EnvError, ErrorType, RecoveryContext } from './types'
-import { buildPrompt } from './prompt'
-import { runClaude } from './claude'
 import { sleep } from './retry'
 
 export function classifyError(error: unknown): ErrorType {
@@ -37,7 +35,7 @@ export async function handleError(
       return handleClaudeError(error as ClaudeError, context, retryAction)
 
     case ErrorType.CodeError:
-      return handleCodeError(error as CodeError, context)
+      return handleCodeError(error as CodeError, context, retryAction)
 
     case ErrorType.EnvError:
       return handleEnvError(error as EnvError, context, retryAction)
@@ -77,15 +75,18 @@ async function handleClaudeError(
 
 async function handleCodeError(
   error: CodeError,
-  context: RecoveryContext
+  context: RecoveryContext,
+  retryAction: () => Promise<void>
 ): Promise<void> {
   logger.warn('生成的代码存在 lint 错误，正在请求 Claude 修复')
 
   const errorContext = error.formatErrors()
-  const newPrompt = `${context.originalTask}\n\n之前生成的代码有以下 lint 错误，请修复：\n${errorContext}`
 
-  const prompt = await buildPrompt(newPrompt)
-  await runClaude(prompt)
+  // Update context with new task description
+  context.originalTask = `${context.originalTask}\n\n之前生成的代码有以下 lint 错误，请修复：\n${errorContext}`
+
+  // Use retryAction to maintain proper flow and attempt tracking
+  return retryAction()
 }
 
 async function handleEnvError(
@@ -96,20 +97,25 @@ async function handleEnvError(
   if (error.code === 'DEPENDENCY_MISSING') {
     logger.info(`正在安装缺失的依赖: ${error.details}`)
 
-    const proc = Bun.spawn(['npm', 'install', error.details], {
-      stdout: 'inherit',
-      cwd: process.cwd()
-    })
+    try {
+      const proc = Bun.spawn(['npm', 'install', error.details], {
+        stdout: 'inherit',
+        cwd: process.cwd()
+      })
 
-    await proc.exited
+      await proc.exited
 
-    if (proc.exitCode !== 0) {
-      logger.error(`依赖安装失败: ${error.details}`)
+      if (proc.exitCode !== 0) {
+        logger.error(`依赖安装失败: ${error.details}`)
+        throw error
+      }
+
+      logger.success('依赖安装完成')
+      return retryAction()
+    } catch (spawnError) {
+      logger.error(`依赖安装执行失败: ${String(spawnError)}`)
       throw error
     }
-
-    logger.success('依赖安装完成')
-    return retryAction()
   }
 
   if (error.code === 'CONFIG_MISSING') {
