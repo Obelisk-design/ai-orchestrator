@@ -16,12 +16,20 @@ export async function runClaude(prompt: string): Promise<string> {
   logger.info('开始执行 Claude Code...')
   logger.info(`Prompt 长度: ${prompt.length} 字符`)
 
-  const proc = Bun.spawn(['claude', '--dangerously-skip-permissions', '--print'], {
-    stdout: 'pipe',
-    stderr: 'pipe',
-    stdin: new TextEncoder().encode(prompt),
-    cwd: process.cwd()
-  })
+  let proc
+  try {
+    proc = Bun.spawn(['claude', '--dangerously-skip-permissions', '--print'], {
+      stdout: 'pipe',
+      stderr: 'pipe',
+      stdin: new TextEncoder().encode(prompt),
+      cwd: process.cwd()
+    })
+  } catch (spawnError) {
+    // 命令未找到
+    logger.error('Claude CLI 未安装或不在 PATH 中')
+    logger.info('请运行: npm install -g @anthropic-ai/claude-code')
+    throw new ClaudeError(127, String(spawnError))
+  }
 
   // Use separate decoders for stdout and stderr
   const stdoutDecoder = new TextDecoder()
