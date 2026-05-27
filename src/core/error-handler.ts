@@ -4,13 +4,13 @@ import { logger } from './logger'
 import { ClaudeError, CodeError, EnvError, ErrorType, RecoveryContext } from './types'
 import { sleep } from './retry'
 
-export function classifyError(error: unknown): ErrorType {
+export function classifyError(error: unknown): ErrorType | null {
   if (error instanceof ClaudeError) return ErrorType.ClaudeError
   if (error instanceof CodeError) return ErrorType.CodeError
   if (error instanceof EnvError) return ErrorType.EnvError
 
-  // 默认视为 ClaudeError（网络、执行问题）
-  return ErrorType.ClaudeError
+  // 未知错误类型，不自动恢复
+  return null
 }
 
 export async function handleError(
@@ -19,6 +19,13 @@ export async function handleError(
   retryAction: () => Promise<void>
 ): Promise<void> {
   const type = classifyError(error)
+
+  // 未知错误类型，直接抛出不尝试恢复
+  if (type === null) {
+    logger.error('遇到未知错误类型，无法自动恢复')
+    logger.error(String(error))
+    throw error
+  }
 
   // 检查是否达到最大重试次数
   if (context.attemptCount >= context.maxAttempts) {
