@@ -16,6 +16,10 @@ export async function retry<T>(
   action: () => Promise<T>,
   options: RetryOptions = DEFAULT_OPTIONS
 ): Promise<T> {
+  if (options.maxAttempts < 1) {
+    throw new Error('maxAttempts must be at least 1')
+  }
+
   for (let attempt = 1; attempt <= options.maxAttempts; attempt++) {
     logger.info(`尝试 ${attempt}/${options.maxAttempts}`)
 
