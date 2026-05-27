@@ -23,54 +23,62 @@ export async function runClaude(prompt: string): Promise<string> {
     cwd: process.cwd()
   })
 
-  // 实时读取 stdout
-  const reader = proc.stdout.getReader()
-  const decoder = new TextDecoder()
+  // Use separate decoders for stdout and stderr
+  const stdoutDecoder = new TextDecoder()
+  const stderrDecoder = new TextDecoder()
   let buffer = ''
   let lastStage = ''
 
   logger.info('--- Claude 输出开始 ---')
 
-  while (true) {
-    const { done, value } = await reader.read()
-    if (done) break
+  // Read stdout with proper lock handling
+  const stdoutReader = proc.stdout.getReader()
+  try {
+    while (true) {
+      const { done, value } = await stdoutReader.read()
+      if (done) break
 
-    const chunk = decoder.decode(value, { stream: true })
-    buffer += chunk
+      const chunk = stdoutDecoder.decode(value, { stream: true })
+      buffer += chunk
 
-    // 检测阶段标记
-    for (const [marker, message] of Object.entries(STAGE_MARKERS)) {
-      if (buffer.includes(marker) && lastStage !== marker) {
-        logger.info(`[${message}]`)
-        lastStage = marker
+      // 检测阶段标记
+      for (const [marker, message] of Object.entries(STAGE_MARKERS)) {
+        if (buffer.includes(marker) && lastStage !== marker) {
+          logger.info(`[${message}]`)
+          lastStage = marker
+        }
       }
-    }
 
-    // 实时输出原始内容
-    process.stdout.write(chunk)
+      // 实时输出原始内容
+      process.stdout.write(chunk)
+    }
+  } finally {
+    stdoutReader.releaseLock()
   }
 
   logger.info('--- Claude 输出结束 ---')
 
-  // 读取 stderr
-  const errReader = proc.stderr.getReader()
+  // Read stderr with proper lock handling
+  const stderrReader = proc.stderr.getReader()
   let errBuffer = ''
-  while (true) {
-    const { done, value } = await errReader.read()
-    if (done) break
-    errBuffer += decoder.decode(value, { stream: true })
+  try {
+    while (true) {
+      const { done, value } = await stderrReader.read()
+      if (done) break
+      errBuffer += stderrDecoder.decode(value, { stream: true })
+    }
+  } finally {
+    stderrReader.releaseLock()
   }
 
   await proc.exited
 
-  const exitCode = proc.exitCode ?? 1
-
-  if (exitCode !== 0) {
-    logger.error(`Claude Code 执行失败 (exit code: ${exitCode})`)
+  if (proc.exitCode !== 0) {
+    logger.error(`Claude Code 执行失败 (exit code: ${proc.exitCode ?? 1})`)
     if (errBuffer) {
       logger.error('stderr:', errBuffer)
     }
-    throw new ClaudeError(exitCode, errBuffer)
+    throw new ClaudeError(proc.exitCode ?? 1, errBuffer)
   }
 
   logger.success('Claude Code 执行完成')
