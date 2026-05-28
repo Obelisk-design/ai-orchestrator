@@ -1,0 +1,14 @@
+name: data-platform
+framework: vue2
+ui: element-ui
+
+rules:
+  - 使用 options api
+  - 禁止 composition api
+  - 表格统一使用 PiTable
+  - 表单统一使用 ElementUI
+  - api 请求统一走 request.ts
+
+commands:
+  lint: npm run lint
+  test: npm run test
